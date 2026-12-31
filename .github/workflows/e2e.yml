@@ -1,0 +1,88 @@
+name: E2E
+
+# Roda o pipeline completo (n8n + Compose + ParaCrawl) em um runner do GitHub.
+on:
+  workflow_dispatch:
+    inputs:
+      epochs:
+        default: "10"
+      train_records:
+        default: "20000"
+      val_records:
+        default: "2000"
+      threshold:
+        default: "0.30"
+  push:
+    branches: ["claude/sweet-hamilton-m8acov"]
+    paths: [".github/workflows/e2e.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: Pipeline completo
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      EPOCHS: ${{ inputs.epochs || '10' }}
+      TRAIN_RECORDS: ${{ inputs.train_records || '20000' }}
+      VAL_RECORDS: ${{ inputs.val_records || '2000' }}
+      THRESHOLD: ${{ inputs.threshold || '0.30' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Liberar disco
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Subir os servicos
+        run: |
+          cp .env.example .env
+          docker compose --profile full up -d --build --wait --wait-timeout 300
+
+      - name: Importar e ativar o workflow
+        run: |
+          n8n="docker compose --profile full exec -T n8n n8n"
+          $n8n import:workflow --separate --input=/workspace/n8n
+          $n8n update:workflow --id=mlops-pipeline-001 --active=true
+          docker compose --profile full restart n8n
+          timeout 120 bash -c 'until curl -sf localhost:5678/healthz; do sleep 3; done'
+          sleep 10
+
+      - name: Disparar o webhook e aguardar
+        run: |
+          curl -sSf -X POST localhost:5678/webhook/start-pipeline \
+            -H 'Content-Type: application/json' \
+            -d "{\"epochs\": $EPOCHS, \"train_records\": $TRAIN_RECORDS, \"val_records\": $VAL_RECORDS, \"threshold\": $THRESHOLD}"
+          while true; do
+            sleep 60
+            docker compose --profile full cp n8n:/root/.n8n/database.sqlite /tmp/n8n.db >/dev/null 2>&1 || continue
+            done_at=$(python3 -c "import sqlite3; r=sqlite3.connect('/tmp/n8n.db').execute('select stoppedAt from execution_entity order by id desc limit 1').fetchone(); print(r[0] if r and r[0] else '')" || true)
+            [ -n "$done_at" ] && break
+            echo "em execucao; disco livre: $(df -h / | awk 'NR==2 {print $4}')"
+          done
+
+      - name: Conferir o resultado
+        run: |
+          cat artifacts/*/metrics.json
+          curl -sf localhost:8000/model
+          echo
+          curl -sf localhost:8000/health | grep -q '"model_loaded":true'
+          for text in "Hello, how are you?" "The meeting starts tomorrow." "Thank you very much."; do
+            curl -sf -X POST localhost/predict -H 'X-API-Key: changeme-secret-key' \
+              -H 'Content-Type: application/json' -d "{\"text\": \"$text\"}"
+            echo
+          done
+
+      - name: Logs
+        if: always()
+        run: |
+          for f in prepare.log train.log train.err; do
+            echo "== $f"
+            docker compose --profile full exec -T n8n tail -c 4000 /tmp/$f || true
+            echo
+          done
+          docker compose --profile full logs --tail 60 n8n api
