@@ -101,9 +101,12 @@ def prepare_dataset(
     train_ds = examples["train"]
 
     # O dataset "para_crawl/enpt" não tem split de validação, então criamos um a partir do treino
+    # Treino e validação usam fatias disjuntas para a métrica do gate ser honesta.
     val_ds = train_ds.take(50_000)
 
-    train_ds = train_ds.shuffle(50_000, seed=seed, reshuffle_each_iteration=False)
+    train_ds = train_ds.skip(50_000).shuffle(
+        50_000, seed=seed, reshuffle_each_iteration=False
+    )
 
     train_path = output_dir / "train.tfrecord"
     val_path = output_dir / "val.tfrecord"

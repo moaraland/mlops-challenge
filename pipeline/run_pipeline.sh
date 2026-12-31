@@ -59,7 +59,7 @@ log_info "OUTPUT_DIR=${OUTPUT_DIR}  TRAIN_RECORDS=${TRAIN_RECORDS}  VAL_RECORDS=
 OUTPUT_DIR="${OUTPUT_DIR}" \
 TRAIN_RECORDS="${TRAIN_RECORDS}" \
 VAL_RECORDS="${VAL_RECORDS}" \
-    docker compose --profile prepare up --build
+    docker compose --profile prepare run --rm -T --build prepare_dataset
 
 log_done "Prepare Dataset"
 
@@ -80,8 +80,8 @@ TRAIN_OUTPUT=$(
     OUTPUT_DIR="${OUTPUT_DIR}" \
     ARTIFACTS_DIR="${ARTIFACTS_DIR}" \
     GIT_SHA="${GIT_SHA}" \
-        docker compose --profile train up --exit-code-from train 2>/dev/null \
-    | tail -1
+        docker compose --profile train run --rm -T --build train \
+    | tee /dev/stderr | tail -n 1
 )
 
 if [[ -z "${TRAIN_OUTPUT}" ]]; then
