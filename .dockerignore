@@ -18,5 +18,8 @@ build/
 
 # Outputs
 data/
+.env
+entregaveis/
+screenshots/
 artifacts/
 tfds_data/

@@ -6,22 +6,29 @@
       "name": "Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [100, 300],
+      "position": [
+        100,
+        300
+      ],
       "parameters": {
         "httpMethod": "POST",
         "path": "start-pipeline",
         "responseMode": "onReceived",
         "options": {}
-      }
+      },
+      "webhookId": "start-pipeline"
     },
     {
       "id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
       "name": "Prepare Dataset",
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
-      "position": [350, 300],
+      "position": [
+        350,
+        300
+      ],
       "parameters": {
-        "command": "=cd /workspace && DOCKER_API_VERSION=1.44 TRAIN_RECORDS={{ $('Webhook').item.json.body?.train_records ?? 20000 }} VAL_RECORDS={{ $('Webhook').item.json.body?.val_records ?? 2000 }} docker compose --profile prepare up --build"
+        "command": "=cd /workspace && DOCKER_API_VERSION=1.44 TRAIN_RECORDS={{ Number($('Webhook').item.json.body?.train_records ?? 20000) }} VAL_RECORDS={{ Number($('Webhook').item.json.body?.val_records ?? 2000) }} docker compose --profile prepare run --rm -T --build prepare_dataset > /tmp/prepare.log 2>&1; rc=$?; if [ $rc -ne 0 ]; then tail -n 40 /tmp/prepare.log >&2; exit $rc; fi; tail -n 1 /tmp/prepare.log"
       },
       "onError": "continueErrorOutput"
     },
@@ -30,9 +37,12 @@
       "name": "Train Model",
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
-      "position": [600, 300],
+      "position": [
+        600,
+        300
+      ],
       "parameters": {
-        "command": "=cd /workspace && DOCKER_API_VERSION=1.44 EPOCHS={{ $('Webhook').item.json.body?.epochs ?? 5 }} BATCH_SIZE={{ $('Webhook').item.json.body?.batch_size ?? 32 }} THRESHOLD={{ $('Webhook').item.json.body?.threshold ?? 0.30 }} TRAIN_RECORDS={{ $('Webhook').item.json.body?.train_records ?? 20000 }} VAL_RECORDS={{ $('Webhook').item.json.body?.val_records ?? 2000 }} docker compose --profile train up --exit-code-from train"
+        "command": "=cd /workspace && DOCKER_API_VERSION=1.44 EPOCHS={{ Number($('Webhook').item.json.body?.epochs ?? 5) }} BATCH_SIZE={{ Number($('Webhook').item.json.body?.batch_size ?? 32) }} THRESHOLD={{ Number($('Webhook').item.json.body?.threshold ?? 0.3) }} TRAIN_RECORDS={{ Number($('Webhook').item.json.body?.train_records ?? 20000) }} VAL_RECORDS={{ Number($('Webhook').item.json.body?.val_records ?? 2000) }} docker compose --profile train run --rm -T --build train > /tmp/train.log 2> /tmp/train.err; rc=$?; if [ $rc -ne 0 ]; then tail -n 40 /tmp/train.log /tmp/train.err >&2; exit $rc; fi; tail -n 1 /tmp/train.log"
       },
       "onError": "continueErrorOutput"
     },
@@ -41,9 +51,12 @@
       "name": "Extract run_id",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [850, 300],
+      "position": [
+        850,
+        300
+      ],
       "parameters": {
-        "jsCode": "const stdout = $('Train Model').item.json.stdout || '';\nconst lines = stdout.trim().split('\\n').filter(l => l.trim() !== '');\nconst lastLine = lines[lines.length - 1];\n\nlet trainResult;\ntry {\n  trainResult = JSON.parse(lastLine);\n} catch (e) {\n  throw new Error(`Failed to parse train JSON from last stdout line: ${lastLine}\\n${e.message}`);\n}\n\nconst webhookBody = $('Webhook').item.json.body || {};\n\nreturn [{\n  json: {\n    run_id: trainResult.run_id,\n    metric_value: trainResult.metric_value,\n    status: trainResult.status,\n    threshold: webhookBody.threshold ?? 0.30,\n    epochs: webhookBody.epochs ?? 5,\n    batch_size: webhookBody.batch_size ?? 32,\n    git_sha: $runIndex !== undefined\n      ? require('child_process').execSync('git -C /workspace rev-parse --short HEAD 2>/dev/null || echo unknown').toString().trim()\n      : 'unknown',\n    metadata_path: trainResult.metadata_path,\n    export_dir: trainResult.export_dir\n  }\n}];"
+        "jsCode": "const stdout = $('Train Model').item.json.stdout || '';\nconst lines = stdout.trim().split('\\n').filter(l => l.trim() !== '');\nconst lastLine = lines[lines.length - 1];\n\nlet trainResult;\ntry {\n  trainResult = JSON.parse(lastLine);\n} catch (e) {\n  throw new Error(`Failed to parse train JSON from last stdout line: ${lastLine}\\n${e.message}`);\n}\n\nconst webhookBody = $('Webhook').item.json.body || {};\n\nreturn [{\n  json: {\n    run_id: trainResult.run_id,\n    metric_value: trainResult.metric_value,\n    status: trainResult.status,\n    threshold: Number(webhookBody.threshold ?? 0.30),\n    epochs: Number(webhookBody.epochs ?? 5),\n    batch_size: Number(webhookBody.batch_size ?? 32),\n    git_sha: require('child_process').execSync('git -C /workspace rev-parse --short HEAD 2>/dev/null || echo unknown').toString().trim(),\n    metadata_path: trainResult.metadata_path,\n    export_dir: trainResult.export_dir\n  }\n}];"
       },
       "onError": "continueErrorOutput"
     },
@@ -52,7 +65,10 @@
       "name": "Validate",
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
-      "position": [1100, 300],
+      "position": [
+        1100,
+        300
+      ],
       "parameters": {
         "command": "=cd /workspace && python3 pipeline/validate.py --run_id {{ $json.run_id }} --threshold {{ $json.threshold }}"
       },
@@ -63,9 +79,12 @@
       "name": "Publish",
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
-      "position": [1350, 300],
+      "position": [
+        1350,
+        300
+      ],
       "parameters": {
-        "command": "=cd /workspace && python3 pipeline/publish.py --run_id {{ $json.run_id }} --git_sha {{ $json.git_sha }} --epochs {{ $json.epochs }} --threshold {{ $json.threshold }} --artifacts_dir artifacts"
+        "command": "=cd /workspace && python3 pipeline/publish.py --run_id {{ $('Extract run_id').item.json.run_id }} --git_sha {{ $('Extract run_id').item.json.git_sha }} --epochs {{ $('Extract run_id').item.json.epochs }} --threshold {{ $('Extract run_id').item.json.threshold }} --artifacts_dir artifacts"
       },
       "onError": "continueErrorOutput"
     },
@@ -74,7 +93,10 @@
       "name": "Deploy",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1600, 300],
+      "position": [
+        1600,
+        300
+      ],
       "parameters": {
         "method": "POST",
         "url": "http://api:8000/reload",
@@ -91,7 +113,10 @@
       "name": "Notify Success",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.3,
-      "position": [1850, 300],
+      "position": [
+        1850,
+        300
+      ],
       "parameters": {
         "mode": "manual",
         "duplicateItem": false,
@@ -131,7 +156,10 @@
       "name": "Notify Failure",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.3,
-      "position": [1100, 550],
+      "position": [
+        1100,
+        550
+      ],
       "parameters": {
         "mode": "manual",
         "duplicateItem": false,
@@ -146,13 +174,13 @@
             {
               "id": "assign-failure-error",
               "name": "error",
-              "value": "={{ $json.error?.message ?? $json.stderr ?? 'Unknown error' }}",
+              "value": "={{ $json.error?.message ?? $json.error ?? $json.stderr ?? 'Unknown error' }}",
               "type": "string"
             },
             {
               "id": "assign-failure-message",
               "name": "message",
-              "value": "={{ 'Pipeline failed at stage: ' + $runIndex + '. Error: ' + ($json.error?.message ?? $json.stderr ?? 'Unknown error') }}",
+              "value": "={{ 'Pipeline failed at stage: ' + $prevNode.name + '. Error: ' + ($json.error?.message ?? $json.error ?? $json.stderr ?? 'Unknown error') }}",
               "type": "string"
             }
           ]

@@ -10,6 +10,10 @@
 #   full       — api + monitoring + n8n juntos
 # =============================================================================
 
+# Nome fixo: o n8n chama o compose de dentro do container e precisa operar
+# sobre o mesmo projeto (rede e volumes) criado no host.
+name: mlops-challenge
+
 services:
 
   # ---------------------------------------------------------------------------
@@ -25,7 +29,7 @@ services:
     platform: linux/amd64
     working_dir: /workspace
     volumes:
-      - ./:/workspace
+      - ${HOST_PROJECT_DIR:-.}:/workspace
       - tfds_cache:/tfds
     environment:
       TFDS_DATA_DIR: /tfds
@@ -49,7 +53,7 @@ services:
     platform: linux/amd64
     working_dir: /workspace
     volumes:
-      - ./:/workspace
+      - ${HOST_PROJECT_DIR:-.}:/workspace
       - tfds_cache:/tfds
     environment:
       TFDS_DATA_DIR: /tfds
@@ -74,7 +78,7 @@ services:
     platform: linux/amd64
     working_dir: /workspace
     volumes:
-      - ./:/workspace
+      - ${HOST_PROJECT_DIR:-.}:/workspace
     environment:
       WRAPT_DISABLE_EXTENSIONS: "1"
       PYTHONUNBUFFERED: "1"
@@ -94,14 +98,14 @@ services:
     platform: linux/amd64
     working_dir: /workspace
     volumes:
-      - ./:/workspace
+      - ${HOST_PROJECT_DIR:-.}:/workspace
     environment:
       WRAPT_DISABLE_EXTENSIONS: "1"
       PYTHONUNBUFFERED: "1"
       ARTIFACTS_DIR: /workspace/${ARTIFACTS_DIR:-artifacts}
       DEFAULT_RUN_ID: ${DEFAULT_RUN_ID:-}
     ports:
-      - "${API_PORT:-8000}:8000"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     command: >
       bash -lc "uvicorn inference_api.main:app --host 0.0.0.0 --port 8000"
     healthcheck:
@@ -130,6 +134,12 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     restart: unless-stopped
 
   # ---------------------------------------------------------------------------
@@ -147,6 +157,12 @@ services:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.retention.time=7d"
       - "--web.enable-lifecycle"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9090/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     restart: unless-stopped
 
   grafana:
@@ -165,6 +181,12 @@ services:
       - ./monitoring/datasources:/etc/grafana/provisioning/datasources:ro
     depends_on:
       - prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     restart: unless-stopped
 
   # ---------------------------------------------------------------------------
@@ -179,17 +201,25 @@ services:
     image: mlops-challenge-n8n:local
     user: "0:0"
     ports:
-      - "${N8N_PORT:-5678}:5678"
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
     environment:
-      N8N_BASIC_AUTH_ACTIVE: "true"
-      N8N_BASIC_AUTH_USER: ${N8N_USER:-admin}
-      N8N_BASIC_AUTH_PASSWORD: ${N8N_PASSWORD:-changeme}
+      # Caminho do repositorio no host, usado nos volumes dos containers
+      # que o n8n dispara atraves do socket do Docker.
+      HOST_PROJECT_DIR: ${HOST_PROJECT_DIR:-${PWD}}
+      # O node "Extract run_id" usa child_process para ler o git SHA.
+      NODE_FUNCTION_ALLOW_BUILTIN: child_process
       WEBHOOK_URL: ${WEBHOOK_URL:-http://localhost:5678}
       N8N_LOG_LEVEL: info
     volumes:
       - n8n_data:/root/.n8n
-      - ./:/workspace
+      - ${HOST_PROJECT_DIR:-.}:/workspace
       - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:5678/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     restart: unless-stopped
 
 volumes:

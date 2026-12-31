@@ -27,6 +27,8 @@ RUN if [ ! -x /usr/bin/docker ]; then \
     fi && \
     mv /usr/bin/docker /usr/bin/docker-real
 
+RUN git config --system --add safe.directory /workspace
+
 COPY n8n/docker-wrapper.sh /usr/local/bin/docker
 
 RUN chmod +x /usr/local/bin/docker
