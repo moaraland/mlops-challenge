@@ -62,7 +62,11 @@ jobs:
             docker compose --profile full cp n8n:/root/.n8n/database.sqlite /tmp/n8n.db >/dev/null 2>&1 || continue
             done_at=$(python3 -c "import sqlite3; r=sqlite3.connect('/tmp/n8n.db').execute('select stoppedAt from execution_entity order by id desc limit 1').fetchone(); print(r[0] if r and r[0] else '')" || true)
             [ -n "$done_at" ] && break
-            echo "em execucao; disco livre: $(df -h / | awk 'NR==2 {print $4}')"
+            echo "== $(date -u +%H:%M) em execucao; disco livre: $(df -h / | awk 'NR==2 {print $4}')"
+            # ultimas linhas de epoca e metrica do treino (ou da preparacao)
+            docker compose --profile full exec -T n8n sh -c 'cat /tmp/train.log 2>/dev/null || tail -c 500 /tmp/prepare.log' 2>/dev/null \
+              | tr '\r\b' '\n\n' | sed 's/\x1b\[[0-9;]*m//g' \
+              | grep -E 'Epoch|val_masked_accuracy|stage' | tail -n 2 | cut -c1-200 || true
           done
 
       - name: Conferir o resultado
