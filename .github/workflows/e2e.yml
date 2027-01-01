@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       epochs:
-        default: "10"
+        default: "20"
       train_records:
         default: "20000"
       val_records:
@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
-      EPOCHS: ${{ inputs.epochs || '10' }}
+      EPOCHS: ${{ inputs.epochs || '20' }}
       TRAIN_RECORDS: ${{ inputs.train_records || '20000' }}
       VAL_RECORDS: ${{ inputs.val_records || '2000' }}
       THRESHOLD: ${{ inputs.threshold || '0.30' }}
