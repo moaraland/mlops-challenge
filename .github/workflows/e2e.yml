@@ -12,9 +12,6 @@ on:
         default: "2000"
       threshold:
         default: "0.30"
-  push:
-    branches: ["claude/sweet-hamilton-m8acov"]
-    paths: [".github/workflows/e2e.yml"]
 
 permissions:
   contents: read

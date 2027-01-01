@@ -1,6 +1,6 @@
 {
   "uid": "mlops-main",
-  "title": "MLOps Challenge — Inference API",
+  "title": "MLOps Challenge: Inference API",
   "description": "Monitoramento da Inference API de tradução EN→PT",
   "tags": ["mlops", "inference", "monitoring"],
   "schemaVersion": 38,
