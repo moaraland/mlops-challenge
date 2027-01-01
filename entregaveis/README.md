@@ -104,10 +104,10 @@ docker compose --profile full restart n8n
 # 4. Trigger the whole pipeline (prepare, train, validate, publish, deploy)
 curl -X POST http://localhost:5678/webhook/start-pipeline \
   -H "Content-Type: application/json" \
-  -d '{"epochs": 5, "threshold": 0.30}'
+  -d '{"epochs": 20, "threshold": 0.30}'
 ```
 
-The first run downloads ParaCrawl EN-PT, which takes a long time and several GB of disk. Follow the execution at `http://localhost:5678`. Once it finishes, call the API through the gateway:
+The first run downloads ParaCrawl EN-PT, which takes a long time and several GB of disk. Training 20 epochs on a 4-core CPU takes about two hours. In our runs with 20,000 samples, 10 epochs reached `val_token_accuracy` 0.27 (rejected by the gate) and 20 epochs reached 0.41. Follow the execution at `http://localhost:5678`. Once it finishes, call the API through the gateway:
 
 ```bash
 curl -X POST http://localhost:80/predict \
